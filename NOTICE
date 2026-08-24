@@ -1,0 +1,18 @@
+mhd-fno-surrogate
+Copyright (c) 2026 Gokul Sriramasubramanian
+
+This project generates its training data with Athena++. Athena++ is not
+distributed here. sim/build_athena.sh fetches and patches it at build time.
+
+  Athena++
+  Copyright (c) 2016, PrincetonUniversity
+  Licensed under the BSD 3-Clause License.
+  https://github.com/PrincetonUniversity/athena
+
+The file sim/patches/athena-fp16-hdf5.patch contains modifications to
+Athena++ source files and is therefore a derivative work of Athena++,
+distributed under the same BSD 3-Clause terms. This project is licensed
+under BSD 3-Clause for compatibility.
+
+If Athena++ is used in published work, cite it per
+https://github.com/PrincetonUniversity/athena/blob/master/CITATION.cff

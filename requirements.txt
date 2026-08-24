@@ -1,0 +1,10 @@
+# Pinned to the versions this project was developed and trained against.
+# CPU-only torch; for CUDA install from https://pytorch.org first, then
+#   pip install -r requirements.txt --no-deps
+numpy==2.1.1
+h5py==3.15.1
+torch==2.6.0
+matplotlib==3.10.0
+
+# Development / CI
+pytest==8.4.1

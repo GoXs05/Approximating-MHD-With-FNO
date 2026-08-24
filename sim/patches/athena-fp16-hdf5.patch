@@ -1,0 +1,177 @@
+diff --git a/src/athena.hpp b/src/athena.hpp
+index ef20adba..8aac3655 100644
+--- a/src/athena.hpp
++++ b/src/athena.hpp
+@@ -18,6 +18,7 @@
+ #include "athena_arrays.hpp"
+ #include "defs.hpp"
+ 
++/*
+ // See if we have FP16 support
+ #ifndef __INTEL_LLVM_COMPILER
+ #if defined(__fp16) || defined(__FLT16_MAX__) || defined(__ARM_FP16_FORMAT_IEEE)
+@@ -28,8 +29,39 @@
+ #else
+ #define fp16_t_not_supported
+ #pragma message("fp16 not supported for icpx")
++#endif // __INTEL_LLVM_COMPILER 
++*/
++
++// FP16 detection / definition
++#ifndef __INTEL_LLVM_COMPILER
++
++  // Prefer standard _Float16 when available (works on Clang/GCC depending on target)
++  #if defined(__FLT16_MAX__) || defined(__ARM_FP16_FORMAT_IEEE) || defined(__ARM_FEATURE_FP16_SCALAR_ARITHMETIC)
++    #if defined(_Float16)
++      #define fp16_t _Float16
++      #define ATHENA_FP16_ENABLED
++    #elif defined(__aarch64__) || defined(__arm__)
++      // On ARM, __fp16 is usually supported
++      #define fp16_t __fp16
++      #define ATHENA_FP16_ENABLED
++    #endif
++  #elif defined(_Float16)
++    #define fp16_t _Float16
++    #define ATHENA_FP16_ENABLED
++  #endif
++
++#else
++  #define fp16_t_not_supported
++  #pragma message("fp16 not supported for icpx")
+ #endif // __INTEL_LLVM_COMPILER
+ 
++#ifndef ATHENA_FP16_ENABLED
++  #define ATHENA_NO_FP16
++  // Do NOT define fp16_t at all when fp16 is unavailable.
++#endif
++
++
++
+ // primitive type alias that allows code to run with either floats or doubles
+ #if SINGLE_PRECISION_ENABLED
+ using Real = float;
+diff --git a/src/outputs/athena_hdf5.cpp b/src/outputs/athena_hdf5.cpp
+index 032a044b..f232dff1 100644
+--- a/src/outputs/athena_hdf5.cpp
++++ b/src/outputs/athena_hdf5.cpp
+@@ -969,6 +969,7 @@ void ATHDF5Output<T>::MakeXDMF() {
+ }
+ 
+ // Explicit template instantiations for all types used in outputs.cpp
++/*
+ #ifdef fp16_t
+ template class ATHDF5Output<fp16_t>;
+ #endif
+@@ -979,5 +980,21 @@ template class ATHDF5Output<std::uint8_t>;
+ template class ATHDF5Output<std::uint16_t>;
+ template class ATHDF5Output<std::uint32_t>;
+ template class ATHDF5Output<std::uint64_t>;
++*/
++// Explicit template instantiations for all types used in outputs.cpp
++#ifndef ATHENA_NO_FP16
++  #ifdef H5T_NATIVE_FLOAT16
++    template class ATHDF5Output<fp16_t>;
++  #endif
++#endif
++
++template class ATHDF5Output<float>;
++template class ATHDF5Output<double>;
++template class ATHDF5Output<long double>;
++template class ATHDF5Output<std::uint8_t>;
++template class ATHDF5Output<std::uint16_t>;
++template class ATHDF5Output<std::uint32_t>;
++template class ATHDF5Output<std::uint64_t>;
++
+ 
+ #endif  // HDF5OUTPUT
+diff --git a/src/outputs/outputs.hpp b/src/outputs/outputs.hpp
+index 58eb1196..784ecd64 100644
+--- a/src/outputs/outputs.hpp
++++ b/src/outputs/outputs.hpp
+@@ -206,6 +206,7 @@ class ATHDF5Output : public OutputType {
+   hid_t MeshType;                             // HDF5 type of mesh data
+ 
+   // Set output type for mesh data
++/*
+ using mesh_t = typename std::conditional<
+ #ifdef fp16_t
+   std::is_same<h5out_t, fp16_t>::value,
+@@ -216,6 +217,23 @@ using mesh_t = typename std::conditional<
+ #endif
+   h5out_t
+ >::type;
++*/
++
++#ifndef ATHENA_NO_FP16
++using mesh_t = typename std::conditional<
++  std::is_same<h5out_t, fp16_t>::value,
++  fp16_t,
++  h5out_t
++>::type;
++#else
++  using mesh_t = typename std::conditional<
++    std::is_unsigned<h5out_t>::value,
++    H5Real,
++    h5out_t
++  >::type;
++#endif
++
++
+ 
+   // Function to get the HDF5 type for a given data type
+   inline hid_t get_hdf5_type();
+@@ -224,16 +242,17 @@ using mesh_t = typename std::conditional<
+   // Just type cast normalization for floating point types
+   template<typename T>
+   inline typename std::enable_if<
+-#ifdef fp16_t
+-    std::is_same<T, fp16_t>::value ||
++#ifndef ATHENA_NO_FP16
++  std::is_same<T, fp16_t>::value ||
+ #endif
+-    std::is_same<T,  float>::value ||
+-    std::is_same<T, double>::value ||
+-    std::is_same<T, long double>::value
+-  , T>::type
+-  normalize(const Real data) {
+-      return static_cast<T>(data);
+-  }
++  std::is_same<T,  float>::value ||
++  std::is_same<T, double>::value ||
++  std::is_same<T, long double>::value
++, T>::type
++normalize(const Real data) {
++  return static_cast<T>(data);
++}
++
+ 
+   // Apply normalization for unsigned integer types
+   template<typename T>
+@@ -256,6 +275,7 @@ using mesh_t = typename std::conditional<
+ };
+ 
+ // Instantiate the get_[hdf5, mesh]_type functions for all types used in outputs.cpp
++/*
+ #if defined(fp16_t) && defined(H5T_NATIVE_FLOAT16)
+ template<> inline hid_t ATHDF5Output<fp16_t>::get_hdf5_type() {
+   return H5T_NATIVE_FLOAT16;
+@@ -264,6 +284,19 @@ template<> inline hid_t ATHDF5Output<fp16_t>::get_mesh_type() {
+   return H5T_NATIVE_FLOAT16;
+ }
+ #endif
++*/
++#ifndef ATHENA_NO_FP16
++#ifdef H5T_NATIVE_FLOAT16
++template<> inline hid_t ATHDF5Output<fp16_t>::get_hdf5_type() {
++  return H5T_NATIVE_FLOAT16;
++}
++template<> inline hid_t ATHDF5Output<fp16_t>::get_mesh_type() {
++  return H5T_NATIVE_FLOAT16;
++}
++#endif
++#endif
++
++
+ template<> inline hid_t ATHDF5Output<float>::get_hdf5_type() {
+   return H5T_NATIVE_FLOAT;
+ }

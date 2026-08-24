@@ -1,0 +1,39 @@
+<job>
+problem_id = ot3d_128
+maxout = 999999
+
+<mesh>
+nx1 = 128
+nx2 = 128
+nx3 = 128
+x1min = 0.0
+x1max = 1.0
+x2min = 0.0
+x2max = 1.0
+x3min = 0.0
+x3max = 1.0
+ix1_bc = periodic
+ox1_bc = periodic
+ix2_bc = periodic
+ox2_bc = periodic
+ix3_bc = periodic
+ox3_bc = periodic
+
+
+<meshblock>
+nx1 = 32
+nx2 = 32
+nx3 = 32
+
+<time>
+cfl_number = 0.3
+tlim = 2.5
+
+<hydro>
+gamma = 1.6666666667
+
+<output1>
+file_type = hdf5
+variable = prim
+dt = 0.05
+xdmf = 0

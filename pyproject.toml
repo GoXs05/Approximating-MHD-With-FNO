@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mhd-fno-surrogate"
+version = "0.1.0"
+description = "Physics-informed Fourier Neural Operator surrogate for 3D MHD (Athena++)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Gokul Sriramasubramanian" }
+]
+keywords = ["mhd", "neural-operator", "fno", "surrogate", "athena++", "scientific-ml"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "numpy>=2.1,<3",
+    "h5py>=3.14,<4",
+    "torch>=2.6,<3",
+    "matplotlib>=3.10,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.4,<9",
+    "ruff>=0.6",
+]
+
+[tool.setuptools.packages.find]
+include = ["mhd_surrogate*"]
+exclude = ["tests*", "scripts*", "sim*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+# Athena++ is third-party and rebuilt on demand, so never lint it.
+extend-exclude = ["athena++"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Entry-point scripts prepend the repo root to sys.path before importing the
+# package, so their imports legitimately follow executable statements.
+"scripts/*.py" = ["E402"]

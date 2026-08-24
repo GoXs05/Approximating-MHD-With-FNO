@@ -1,0 +1,57 @@
+# ---- Simulation code ----
+# The Athena++ tree is not tracked. Rebuild it from
+#   sim/UPSTREAM_COMMIT + sim/patches/*.patch + sim/inputs/*.athinput
+# See sim/README.md.
+/athena++/
+
+# ---- Data (~6.4 GB, regenerate with scripts/make_data.sh) ----
+# Leading slash matches the repo root only, so mhd_surrogate/data/ stays tracked.
+/data/
+*.athdf
+*.athdf.xdmf
+*.hst
+*.tab
+*.vtk
+
+# ---- Scratch from the README quick start and the CI smoke job ----
+/data_synthetic/
+/data_smoke/
+/synth_index.jsonl
+/smoke_index.jsonl
+
+# ---- Model artifacts ----
+/outputs/
+/checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Environments ----
+.venv/
+venv/
+.env/
+.env
+
+# ---- Editor / OS ----
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
+
+# ---- Logs ----
+*.log

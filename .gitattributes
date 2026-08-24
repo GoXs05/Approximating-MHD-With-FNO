@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.png binary
+*.pt  binary
+*.athdf binary
+
+# never rewrite line endings in a patch, it would break git apply
+*.patch -text
+
+*.sh text eol=lf
