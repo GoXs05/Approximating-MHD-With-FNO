@@ -5,6 +5,12 @@ import torch
 
 def _grad_1d(f: torch.Tensor, spacing: float, dim: int) -> torch.Tensor:
     g = torch.zeros_like(f)
+
+    # a length-1 axis carries no gradient information, and the one-sided stencils
+    # below would index past the end. the derivative along it is zero.
+    if f.shape[dim] < 2:
+        return g
+
     slc_center = [slice(None)] * f.ndim
     slc_prev = [slice(None)] * f.ndim
     slc_next = [slice(None)] * f.ndim
