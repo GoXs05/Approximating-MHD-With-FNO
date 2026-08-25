@@ -1,4 +1,4 @@
-# Neural MHD Emulator
+# Approximating Magnetohydrodynamics With Fourier Neural Operators
 
 A physics-informed **Fourier Neural Operator** surrogate for ideal MHD, trained on
 [Athena++](https://github.com/PrincetonUniversity/athena) simulation output.
