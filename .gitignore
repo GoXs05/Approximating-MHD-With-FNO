@@ -13,6 +13,9 @@
 *.tab
 *.vtk
 
+# ---- Ensemble trajectories (regenerate with sim/make_ensemble.sh) ----
+/data_ensemble/
+
 # ---- Scratch from the README quick start and the CI smoke job ----
 /data_synthetic/
 /data_smoke/

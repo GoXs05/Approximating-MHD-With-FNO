@@ -12,14 +12,24 @@
 //! file and adds a reproducible perturbation controlled by <problem>/pert_seed.
 //!
 //! The magnetic perturbation is applied to the vector potential az, and b is taken as
-//! its curl exactly as upstream does. div(B) therefore stays at machine zero for any
-//! perturbation. The velocity perturbation comes from a stream function, so it is
-//! divergence-free in the plane as well.
+//! its curl exactly as upstream does, so the face-centered field constrained transport
+//! evolves is solenoidal to machine zero for any perturbation. The velocity
+//! perturbation comes from a stream function, so it is divergence-free in the plane.
+//!
+//! Output holds Bcc, not the face field, and a cell-centered difference of Bcc is not
+//! the same quantity. Upstream reads as machine zero there only because its az is
+//! separable, az = f(x) + g(y), which makes each directional derivative vanish on its
+//! own. The perturbation is not separable, so cell-centered div(B) starts near 6e-3
+//! instead. That is discretization error, not a broken field. The unperturbed vortex
+//! passes the same figure by t~0.6 on its own once the flow steepens.
 //!
 //! Every field depends on x and y only, so the run stays invariant along z, matching
 //! the upstream generator.
 //!
-//! <problem> parameters (all optional, defaults reproduce upstream):
+//! Parameters are read once in InitUserMeshData rather than per MeshBlock. See the
+//! note above the file-scope copies for why that distinction matters.
+//!
+//! <problem> parameters (all optional, defaults reproduce upstream bit for bit):
 //!   b0, d0, v0, p0   base field, density, velocity and pressure
 //!   pert_amp_v       velocity perturbation amplitude, relative to v0
 //!   pert_amp_b       vector potential perturbation amplitude, relative to b0
@@ -54,9 +64,14 @@ struct Modes {
   std::vector<Real> kx, ky, amp, phase;
 };
 
-// Drawn identically in every MeshBlock, since each block seeds the same generator and
-// draws in the same order. Blocks must agree or the initial state would not be smooth
-// across block boundaries.
+// Read once in InitUserMeshData, not per MeshBlock. GetOrAddReal writes a missing
+// default back as a 6-digit string, so the first caller gets the exact double and
+// every later one re-parses the truncated text. Per-block reads therefore gave
+// neighbouring blocks base states differing by ~1e-6, a grid-aligned seam in the
+// initial condition.
+Real B0, d0, v0, p0, amp_v, amp_b;
+Modes mv, mb;
+
 Modes DrawModes(int nmodes, int kmax, int seed, int stream) {
   std::mt19937 rng(static_cast<unsigned int>(seed * 1000 + stream));
   std::uniform_real_distribution<Real> phase(0.0, 2.0 * PI);
@@ -105,25 +120,28 @@ Real dPsiDx(const Modes &m, Real x, Real y) {
 }
 }  // namespace
 
+void Mesh::InitUserMeshData(ParameterInput *pin) {
+  B0 = pin->GetOrAddReal("problem", "b0", 1.0 / std::sqrt(4.0 * PI));
+  d0 = pin->GetOrAddReal("problem", "d0", 25.0 / (36.0 * PI));
+  v0 = pin->GetOrAddReal("problem", "v0", 1.0);
+  p0 = pin->GetOrAddReal("problem", "p0", 5.0 / (12.0 * PI));
+
+  amp_v = pin->GetOrAddReal("problem", "pert_amp_v", 0.0);
+  amp_b = pin->GetOrAddReal("problem", "pert_amp_b", 0.0);
+  int nmodes = pin->GetOrAddInteger("problem", "pert_modes", 6);
+  int kmax = pin->GetOrAddInteger("problem", "pert_kmax", 4);
+  int seed = pin->GetOrAddInteger("problem", "pert_seed", 0);
+
+  mv = DrawModes(nmodes, kmax, seed, 1);
+  mb = DrawModes(nmodes, kmax, seed, 2);
+  return;
+}
+
 void MeshBlock::ProblemGenerator(ParameterInput *pin) {
   Real gm1 = peos->GetGamma() - 1.0;
 
   AthenaArray<Real> az;
   az.NewAthenaArray(ncells2, ncells1);
-
-  Real B0 = pin->GetOrAddReal("problem", "b0", 1.0 / std::sqrt(4.0 * PI));
-  Real d0 = pin->GetOrAddReal("problem", "d0", 25.0 / (36.0 * PI));
-  Real v0 = pin->GetOrAddReal("problem", "v0", 1.0);
-  Real p0 = pin->GetOrAddReal("problem", "p0", 5.0 / (12.0 * PI));
-
-  Real amp_v = pin->GetOrAddReal("problem", "pert_amp_v", 0.0);
-  Real amp_b = pin->GetOrAddReal("problem", "pert_amp_b", 0.0);
-  int nmodes = pin->GetOrAddInteger("problem", "pert_modes", 6);
-  int kmax = pin->GetOrAddInteger("problem", "pert_kmax", 4);
-  int seed = pin->GetOrAddInteger("problem", "pert_seed", 0);
-
-  Modes mv = DrawModes(nmodes, kmax, seed, 1);
-  Modes mb = DrawModes(nmodes, kmax, seed, 2);
 
   for (int j = js; j <= je + 1; ++j) {
     for (int i = is; i <= ie + 1; ++i) {

@@ -80,6 +80,24 @@ def run_split(pairs: EnsemblePairs, val_runs: Sequence[int]) -> Split:
     return Split(train=train, val=val)
 
 
+def live_channels(runs: Sequence[np.ndarray], tol: float = 1e-10) -> List[int]:
+    """Channels that actually vary. The rest carry no signal to learn.
+
+    The 2D vortex extruded on a 3D mesh leaves vel3 and Bcc3 at ~1e-16, so their
+    normalization std is a clamp floor and the model spends width learning to
+    emit noise. Detected rather than hardcoded, so a genuinely 3D run keeps all
+    eight.
+    """
+    keep = []
+    for c in range(runs[0].shape[1]):
+        scale = max(float(np.abs(np.asarray(r[:, c])).max()) for r in runs)
+        if scale > tol:
+            keep.append(c)
+    if not keep:
+        raise ValueError("every channel looks constant, refusing to drop all of them")
+    return keep
+
+
 def load_ensemble(root: str, pattern: str = "seed*/slabs.npz") -> Tuple[List[np.ndarray], List[str]]:
     paths = sorted(Path(root).glob(pattern))
     if not paths:

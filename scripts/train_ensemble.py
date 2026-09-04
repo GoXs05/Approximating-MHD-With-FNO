@@ -18,10 +18,17 @@ if str(REPO_ROOT) not in sys.path:
 import numpy as np
 import torch
 
-from mhd_surrogate.data.ensemble import EnsemblePairs, channel_stats, load_ensemble, run_split
+from mhd_surrogate.data.ensemble import (
+    EnsemblePairs,
+    channel_stats,
+    live_channels,
+    load_ensemble,
+    run_split,
+)
 from mhd_surrogate.eval.metrics import relative_l2, skill
 from mhd_surrogate.models import FNO3d
 from mhd_surrogate.physics.divergence import divergence_metrics
+from mhd_surrogate.train.loss import spectral_mse
 from mhd_surrogate.utils.seed import set_global_seed
 
 
@@ -56,6 +63,9 @@ def main() -> None:
     ap.add_argument("--root", default="data_ensemble")
     ap.add_argument("--out", default="outputs/ensemble_run")
     ap.add_argument("--val_runs", type=int, default=2, help="how many runs to hold out")
+    ap.add_argument("--val_names", default=None,
+                    help="comma-separated run names to hold out instead of the last "
+                         "--val_runs. Pin these to compare across dataset sizes")
     ap.add_argument("--width", type=int, default=32)
     ap.add_argument("--depth", type=int, default=4)
     ap.add_argument("--modes_z", type=int, default=1)
@@ -68,6 +78,10 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--weight_decay", type=float, default=1e-4)
     ap.add_argument("--div_lambda", type=float, default=0.0)
+    ap.add_argument("--sobolev_s", type=float, default=0.0,
+                    help="wavenumber tilt of the loss. 0 is plain MSE")
+    ap.add_argument("--drop_dead_channels", action="store_true",
+                    help="exclude channels with no variance, e.g. vel3 and Bcc3 in 2D data")
     ap.add_argument("--grad_clip", type=float, default=1.0)
     ap.add_argument("--dx", type=float, default=1.0 / 128)
     ap.add_argument("--seed", type=int, default=0)
@@ -80,8 +94,22 @@ def main() -> None:
         "cuda" if torch.cuda.is_available() else "cpu")
 
     runs, names = load_ensemble(args.root)
+    keep = list(range(runs[0].shape[1]))
+    if args.drop_dead_channels:
+        keep = live_channels(runs)
+        if len(keep) < runs[0].shape[1]:
+            runs = [r[:, keep] for r in runs]
+            print(f"keeping channels {keep}, dropped "
+                  f"{[c for c in range(8) if c not in keep]}")
     pairs = EnsemblePairs(runs, device=device)
-    val_ids = list(range(pairs.n_runs - args.val_runs, pairs.n_runs))
+    if args.val_names:
+        wanted = [n.strip() for n in args.val_names.split(",") if n.strip()]
+        missing = [n for n in wanted if n not in names]
+        if missing:
+            raise SystemExit(f"--val_names not found in {args.root}: {missing}")
+        val_ids = [names.index(n) for n in wanted]
+    else:
+        val_ids = list(range(pairs.n_runs - args.val_runs, pairs.n_runs))
     split = run_split(pairs, val_ids)
     print(f"device {device} | {pairs.n_runs} runs | state {tuple(pairs.runs[0].shape[1:])}")
     print(f"held out runs: {[names[i] for i in val_ids]}")
@@ -94,7 +122,9 @@ def main() -> None:
         return v.clamp_min(1e-8) if clamp else v
     st = (_t(mu_u), _t(sd_u, True), _t(mu_d), _t(sd_d, True))
 
-    model = FNO3d(width=args.width, depth=args.depth, modes1=args.modes_z,
+    nch = len(keep)
+    model = FNO3d(in_channels=nch, out_channels=nch,
+                  width=args.width, depth=args.depth, modes1=args.modes_z,
                   modes2=args.modes_y, modes3=args.modes_x,
                   proj_width=args.proj_width).to(device)
     print(f"model {sum(p.numel() for p in model.parameters())/1e6:.2f}M params")
@@ -115,7 +145,7 @@ def main() -> None:
             idx = np.random.choice(split.train, size=args.batch, replace=True)
             x, y = pairs.batch(idx, generator=gen, augment=True)
             pred_n = model(_norm(x, st[0], st[1]))
-            loss = torch.nn.functional.mse_loss(pred_n, _norm(y, st[2], st[3]))
+            loss = spectral_mse(pred_n, _norm(y, st[2], st[3]), s=args.sobolev_s)
             if args.div_lambda > 0:
                 nxt = x + _denorm(pred_n, st[2], st[3])
                 loss = loss + args.div_lambda * (
@@ -145,6 +175,7 @@ def main() -> None:
                             "stats": {k: v.cpu().numpy().ravel().tolist()
                                       for k, v in zip(("mu_u", "sd_u", "mu_d", "sd_d"), st)},
                             "split": {"train": split.train, "val": split.val},
+                            "channels": keep,
                             "val_runs": [names[i] for i in val_ids],
                             "args": vars(args), "val": va, "epoch": epoch + 1},
                            out_dir / "best.pt")
